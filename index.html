@@ -31,7 +31,9 @@ html.touch canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;height:10
 html.touch h1{display:none}
 #safe{position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 </style>
-<script>try{if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}catch(e){}</script>
+<script>try{if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let rl=0;
+navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||rl)return;if(typeof st!=='undefined'&&st==='play')return;rl=1;location.reload()});
+window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update();document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update()})}).catch(()=>{}))}}catch(e){}</script>
 </head>
 <body>
 <h1>🥔 Patata Survivors</h1>
@@ -242,7 +244,9 @@ function lv(i){
  const k=Math.min(300,30+i*4);return{n:nome,d:'Sconfiggi '+k+' nemici',k,o};
 }
 const premio=i=>20+i*5;
-const dif=()=>mode==='storia'?1+Math.min(chap,30)*.1+Math.max(0,chap-30)*.02:1;
+const dif=()=>mode==='storia'?1+Math.min(chap,30)*.055+Math.max(0,chap-30)*.015:1;
+// rampa: a inizio livello i nemici sono più deboli e crescono piano piano (100 s per arrivare al 100%)
+const ramp=()=>mode==='storia'?Math.min(1,.4+fr/60/100*.6):1;
 function reward(win){
  const s=Math.floor(fr/60);let c=Math.floor(kills/10);
  if(mode==='ranked')c+=Math.floor(s/6);
@@ -265,7 +269,7 @@ function save(){try{localStorage.setItem('pv_save',JSON.stringify(sv))}catch(e){
 stagione();
 function go(s){st=s;t=0;joy=null;fire=0;fids.clear()}
 function play(m,c){mode=m;chap=c||0;reset();go('play')}
-function mkboss(n){en.push({x:Math.max(-ARENA+40,Math.min(ARENA-40,p.x+(p.x>0?-300:300))),y:p.y,kx:0,ky:0,fl:0,oc:0,hp:350*n*dif(),mh:350*n*dif(),r:34,sp:.6,dmg:30,c:'#8a5a9a',t:3})}
+function mkboss(n){en.push({x:Math.max(-ARENA+40,Math.min(ARENA-40,p.x+(p.x>0?-300:300))),y:p.y,kx:0,ky:0,fl:0,oc:0,hp:350*n*dif(),mh:350*n*dif(),r:34,sp:.6,dmg:mode==='storia'?22:30,c:'#8a5a9a',t:3})}
 let AU=null,inMus=false;
 function volumi(){if(AU&&AU.gM){AU.gM.gain.value=sv.vm*sv.vm;AU.gS.gain.value=sv.ve*sv.ve}}
 function dst(){if(!AU.gM){AU.gM=AU.createGain();AU.gS=AU.createGain();AU.gM.connect(AU.destination);AU.gS.connect(AU.destination);volumi()}return inMus?AU.gM:AU.gS}
@@ -398,7 +402,7 @@ function spawn(sec){
  if(sec>60&&r<.2)Object.assign(e,{hp:60+sec/2,r:18,sp:.7,dmg:20,c:'#7a9a3a',t:2});
  else if(sec>25&&r<.4)Object.assign(e,{hp:12,r:9,sp:1.9,dmg:8,c:'#e86a2a',t:1});
  else Object.assign(e,{hp:20+sec/6,r:12,sp:1.1,dmg:10,c:'#e8c52a',t:0});
- const D=dif();e.hp*=D;e.dmg=Math.round(e.dmg*Math.min(2.5,1+(D-1)*.4));e.sp*=Math.min(1.35,1+(D-1)*.1);
+ const D=dif(),RM=ramp();e.hp*=D*RM;e.dmg=Math.max(4,Math.round(e.dmg*Math.min(2.5,1+(D-1)*.4)*(.55+.45*RM)));e.sp*=Math.min(1.35,1+(D-1)*.1)*(.8+.2*RM);
  en.push(e);
 }
 function drop(e){
@@ -427,9 +431,9 @@ function update(){
   else if(left>0){if(sp<=0&&en.length<150){spawn(wave*18);left--;sp=Math.max(10,40-wave*2)}}
   else if(!en.length)brk=150;
  }else{
-  const C=lv(chap),S=mode==='storia',sec=fr/60+(S?C.o:15);
-  if(sp<=0&&en.length<150){const n=1+Math.floor(sec/40);for(let i=0;i<n;i++)spawn(sec);sp=Math.max(12,50-sec/4)}
-  if(S){if(C.b&&!boss&&fr>=600){boss=1;mkboss(C.b)}}
+  const C=lv(chap),S=mode==='storia',sec=fr/60+(S?C.o*.3:15);
+  if(sp<=0&&en.length<150&&(!S||fr>150)){const n=1+Math.floor(sec/40);for(let i=0;i<n;i++)spawn(sec);sp=Math.max(12,50-sec/4)}
+  if(S){if(C.b&&!boss&&fr>=1800){boss=1;mkboss(C.b)}}
   else if(fr>=(boss*60+45)*60){boss++;mkboss(boss)}
  }
  p.cd--;
