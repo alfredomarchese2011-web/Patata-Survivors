@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="pv-build" content="2026-12-21-2">
+<meta name="pv-build" content="2026-12-21-3">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -260,7 +260,7 @@ function lv(i){
  const k=Math.min(300,30+i*4);return{n:nome,d:'Sconfiggi '+k+' nemici',k,o};
 }
 const premio=i=>20+i*5;
-const dif=()=>mode==='storia'?1+Math.min(chap,30)*.055+Math.max(0,chap-30)*.015:1;
+const dif=()=>mode==='storia'?1+Math.min(chap,30)*.055+Math.max(0,chap-30)*.015:mode==='ranked'?1+rkIdx()*.12:1;
 // rampa: a inizio livello i nemici sono più deboli e crescono piano piano (100 s per arrivare al 100%)
 const ramp=()=>mode==='storia'?Math.min(1,.4+fr/60/100*.6):1;
 function reward(win){
@@ -451,8 +451,8 @@ function update(){
   else if(left>0){if(sp<=0&&en.length<150){spawn(wave*18);left--;sp=Math.max(10,40-wave*2)}}
   else if(!en.length)brk=150;
  }else{
-  const C=lv(chap),S=mode==='storia',sec=fr/60+(S?C.o*.3:15);
-  if(sp<=0&&en.length<150&&(!S||fr>150)){const n=1+Math.floor(sec/40);for(let i=0;i<n;i++)spawn(sec);sp=Math.max(12,50-sec/4)}
+  const C=lv(chap),S=mode==='storia',RK=mode==='ranked'?rkIdx():0,sec=fr/60+(S?C.o*.3:15+RK*10);
+  if(sp<=0&&en.length<150&&(!S||fr>150)){const n=1+Math.floor(sec/40)+Math.floor(RK/3);for(let i=0;i<n;i++)spawn(sec);sp=Math.max(10,(50-sec/4)*(1-RK*.03))}
   if(S){if(C.b&&!boss&&fr>=1800){boss=1;mkboss(C.b)}}
   else if(fr>=(boss*60+45)*60){boss++;mkboss(boss)}
  }
@@ -812,12 +812,14 @@ function side(X,Y,ic,label,f){
 function vetro(X,Y,w,h,r,c){x.fillStyle=c;x.beginPath();x.roundRect(X,Y,w,h,r);x.fill();x.strokeStyle='rgba(255,255,255,.35)';x.lineWidth=1.5;x.stroke()}
 function voce(s,X,Y,w,h,c,f){vetro(X,Y,w,h,16,c);x.fillStyle='#fff';x.font='bold 17px sans-serif';x.textAlign='center';x.fillText(s,X+w/2,Y+h/2+6,w-12);btns.push({x:X,y:Y,w,h,f})}
 const NEWS=[
+ {id:6,d:'21 dic 2026',t:'🔥 Ranked più difficili',b:'Più sali di rank, più i nemici diventano forti e numerosi. Nella pausa il tasto Menu non c’è più.'},
  {id:5,d:'21 dic 2026',t:'✨ Nuove skin e rank-up',b:'Arrivano Patata Famiglia e Iron Patata, due skin mitiche da trovare nel Negozio. Quando raggiungi un nuovo rank in Ranked la partita si ferma: resoconto e poi animazione nella lobby.'},
  {id:4,d:'20 dic 2026',t:'🏆 Ranked e skin rare',b:'Dal rank Diamante in su, a fine mese si perdono 3 rank invece di 2. Inoltre Patata Nonna Forzuta e Patata Nonno Calciatore, essendo skin rare, non hanno più un effetto bomba speciale: usano quello standard.'},
  {id:3,d:'20 dic 2026',t:'🛠️ Fix: aggiornamenti su Android',b:'Risolto il problema per cui la nuova versione non si installava: ora il gioco si aggiorna da solo, senza disinstallare e reinstallare.'},
  {id:2,d:'20 dic 2026',t:'⚖️ Livelli Storia più facili',b:'Ogni livello parte piano e la difficoltà cresce col passare del tempo. I boss arrivano più tardi e colpiscono meno forte.'},
  {id:1,d:'20 dic 2026',t:'🛒 Nonna Forzuta e Nonno Calciatore',b:'Le due skin ora si ottengono solo comprandole dal Negozio, non più dalla modalità Storia.'}];
 const NEWSM={
+6:'Nelle partite Ranked la difficoltà dipende dal tuo rank: a ogni gradino da Bronzo a Leggende Patatare i nemici hanno più vita, colpiscono più forte, sono un po’ più veloci, arrivano in gruppi più numerosi e i tipi più pericolosi compaiono prima. Anche i boss diventano più duri. Nel menu di pausa è stato tolto il tasto Menu: per uscire dalla partita usa Termina e incassa.',
 5:'Nuove skin: Patata Famiglia (mitica, Serie Famiglia) si trova nel Negozio a rotazione e ha una bomba con un’aura bianca. Iron Patata (mitica, Serie Marvel) compare nel Negozio per 7 giorni dal 4 luglio e per 7 giorni dal 24 settembre, e ha una bomba con propulsore celeste. Rank-up: quando in una partita Ranked raggiungi un nuovo rank, la partita si ferma e vedi il resoconto; poi, nella lobby, parte l’animazione del nuovo rank.',
 4:'Dal rank Diamante in su, a fine mese si perdono 3 rank invece di 2; sotto Diamante se ne perdono 2. Il reset avviene a ogni cambio di mese e nella schermata Ranked vedi quanti giorni mancano. Le skin rare Patata Nonna Forzuta e Patata Nonno Calciatore non hanno più un effetto bomba speciale: usano quello standard, come le altre skin rare.',
 3:'Su Android la nuova versione a volte non si installava e bisognava disinstallare e reinstallare il gioco. Ora, quando apri l’app o ci torni, il gioco controlla se c’è una versione nuova e si aggiorna da solo, senza perdere i tuoi progressi. Durante una partita non si ricarica mai.',
@@ -1004,8 +1006,7 @@ function screens(){
   txt('🥔 +'+reward(false),214,16,'#ffd84a');
   voce('▶ Riprendi',60,234,240,58,'rgba(80,190,60,.85)',()=>{st='play'});
   voce('🏁 Termina e incassa',60,304,240,50,'rgba(255,190,50,.6)',()=>finish(false));
-  voce('🏠 Menu',60,366,115,50,'rgba(255,255,255,.18)',()=>go('menu'));
-  voce('⚙️ Opzioni',185,366,115,50,'rgba(255,255,255,.18)',()=>{optDa='pause';go('opt')});
+  voce('⚙️ Opzioni',60,366,240,50,'rgba(255,255,255,.18)',()=>{optDa='pause';go('opt')});
  }else if(false){
  }else if(false){
  }else if(st==='chars'||st==='shop'){
