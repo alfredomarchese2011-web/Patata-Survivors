@@ -1,24 +1,38 @@
-/* Patata Survivors - service worker v2026-12-21
-   Network-first: il gioco si aggiorna da solo a ogni apertura; la cache serve solo offline. */
-const C='pv-shell-v2';
-self.addEventListener('install',()=>self.skipWaiting());
-self.addEventListener('activate',e=>e.waitUntil((async()=>{
-  for(const k of await caches.keys())if(k!==C)await caches.delete(k);
-  await self.clients.claim();
-})()));
-self.addEventListener('message',e=>{if(e.data==='skip')self.skipWaiting()});
-self.addEventListener('fetch',e=>{
-  const r=e.request;
-  if(r.method!=='GET'||new URL(r.url).origin!==location.origin)return;
-  e.respondWith((async()=>{
-    try{
-      const n=await fetch(r.url,{cache:'no-store',credentials:'same-origin'});
-      if(n&&n.ok){const c=await caches.open(C);c.put(r.url,n.clone())}
-      return n;
-    }catch(err){
-      const m=await caches.match(r.url,{ignoreSearch:true})||(r.mode==='navigate'?await caches.match('index.html',{ignoreSearch:true}):null);
-      if(m)return m;
-      throw err;
-    }
+// Patata Survivors: funziona senza connessione
+const PREFIX = 'pv-offline:' + self.registration.scope;
+const CACHE = PREFIX + ':1';
+const EXTRA = ['manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png'];
+const PAGE = new URL('index.html', self.registration.scope).href;
+
+self.addEventListener('install', e => {
+  e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    await c.add(new Request(PAGE, { cache: 'reload' }));   // obbligatorio
+    await Promise.allSettled(EXTRA.map(f => c.add(new Request(f, { cache: 'reload' }))));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil((async () => {
+    for (const k of await caches.keys())
+      if (k.startsWith(PREFIX) && k !== CACHE) await caches.delete(k);
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', e => {
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.searchParams.has('v')) return;   // controllo aggiornamenti: sempre dalla rete
+  e.respondWith((async () => {
+    const c = await caches.open(CACHE);
+    const isPage = req.mode === 'navigate' &&
+      (url.pathname === new URL(PAGE).pathname || url.pathname === new URL(self.registration.scope).pathname);
+    const hit = await c.match(isPage ? PAGE : req, { ignoreSearch: true });
+    if (hit) return hit;
+    const res = await fetch(req);
+    if (res.status === 200) c.put(req, res.clone());
+    return res;
   })());
 });
