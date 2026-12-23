@@ -1,38 +1,32 @@
-// Patata Survivors: funziona senza connessione
-const PREFIX = 'pv-offline:' + self.registration.scope;
-const CACHE = PREFIX + ':1';
-const EXTRA = ['manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png'];
-const PAGE = new URL('index.html', self.registration.scope).href;
+// Patata Survivors - service worker "prima la rete"
+const CACHE = 'patata-rete-v1';
 
-self.addEventListener('install', e => {
-  e.waitUntil((async () => {
-    const c = await caches.open(CACHE);
-    await c.add(new Request(PAGE, { cache: 'reload' }));   // obbligatorio
-    await Promise.allSettled(EXTRA.map(f => c.add(new Request(f, { cache: 'reload' }))));
-    await self.skipWaiting();
-  })());
-});
+self.addEventListener('install', () => self.skipWaiting());
 
-self.addEventListener('activate', e => {
-  e.waitUntil((async () => {
-    for (const k of await caches.keys())
-      if (k.startsWith(PREFIX) && k !== CACHE) await caches.delete(k);
-    await self.clients.claim();
-  })());
-});
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  for (const k of await caches.keys())
+    if (k.startsWith('patata-') && k !== CACHE) await caches.delete(k);
+  await self.clients.claim();
+})()));
 
 self.addEventListener('fetch', e => {
-  const req = e.request, url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== location.origin) return;
-  if (url.searchParams.has('v')) return;   // controllo aggiornamenti: sempre dalla rete
+  const req = e.request;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin || req.headers.has('range')) return;
+  const key = url.origin + url.pathname; // ignora ?v=...
+
   e.respondWith((async () => {
-    const c = await caches.open(CACHE);
-    const isPage = req.mode === 'navigate' &&
-      (url.pathname === new URL(PAGE).pathname || url.pathname === new URL(self.registration.scope).pathname);
-    const hit = await c.match(isPage ? PAGE : req, { ignoreSearch: true });
-    if (hit) return hit;
-    const res = await fetch(req);
-    if (res.status === 200) c.put(req, res.clone());
-    return res;
+    const cache = await caches.open(CACHE);
+    try {
+      // Online: sempre la versione fresca, senza cache del browser
+      const res = await fetch(req, { cache: 'no-store' });
+      if (res.status === 200) e.waitUntil(cache.put(key, res.clone()).catch(() => {}));
+      return res;
+    } catch (err) {
+      // Offline: ultima copia salvata
+      const old = await cache.match(key);
+      if (old) return old;
+      throw err;
+    }
   })());
 });
